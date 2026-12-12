@@ -2,6 +2,7 @@
 #
 # pkg-install.sh — 在 chroot 内按分组安装 packages.txt 的包
 # 由 0300-chroot-config.sh 拷入 $LFS 并执行；packages.txt 已由外层展开 $ARCH。
+# 行内注释（# 之后的内容）会被剥掉；仅行首 # 开头的是分组名。
 #
 set -euo pipefail
 
@@ -23,10 +24,14 @@ while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in
     \#*)
       flush
-      cur="${line#\#}"
-      cur="${cur// /}"
+      cur="${line#\#}"          # 去掉行首 #
+      cur="${cur%%#*}"           # 去掉行内注释
+      cur="${cur//[[:space:]]/}" # 压掉所有空白
       ;;
     *)
+      line="${line%%#*}"        # 去掉行内注释
+      line="${line//[[:space:]]/}" # 压掉所有空白（包名不含空白）
+      [ -z "$line" ] && continue
       pkgs+=("$line")
       ;;
   esac

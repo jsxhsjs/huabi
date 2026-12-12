@@ -122,7 +122,7 @@ Still a real kernel you chose, configured via Debian's sane defaults; you can al
 | `0600-manifest.sh` | 6 | `dpkg-query` manifest, unmount |
 | `install.sh` | runtime | Ships inside the ISO; installs the system to disk from the live session |
 | `mirrors.txt` | data | List of mainland-China Debian mirrors (Aliyun, Tencent, Huawei, 163, universities…) |
-| `packages.txt` | data | Categorized package list (`# 分组名` groups; `$ARCH` auto-expanded) |
+| `packages.txt` | data | Categorized package list (`# 分组名` groups; `$ARCH` auto-expanded; deps audited against bookworm package pages) |
 | `pkg-install.sh` | runtime | Ships into the chroot; installs `packages.txt` group by group |
 | `0700-test-mirrors.sh` | utility | Speed-tests `mirrors.txt`, writes the fastest to `output/fastest-mirror.txt` |
 

@@ -1,6 +1,7 @@
 # Debian-LFS 分类包清单（0300-chroot-config.sh 按分组安装）
 # 格式：# 分组名 开头的行定义新分组；分组内每行一个包名
 # $ARCH 会在安装时自动展开（amd64 / arm64 …）
+# 依赖已按 Debian bookworm 官方包页面审计（2026-12）
 
 # 基础工具
 man
@@ -9,16 +10,22 @@ less
 sudo
 vim
 rsync
+adduser
 
 # 内核与引导
 linux-image-$ARCH
 initramfs-tools
 kmod
 live-boot
-grub-mkrescue
+grub-common          # 提供 grub-mkrescue / grub-install / grub-mkconfig（Debian 无独立 grub-mkrescue 包）
+grub-pc              # grub-install --target=i386-pc 所需模块库（依赖 grub-pc-bin）
+xorriso              # grub-mkrescue 引擎（grub-common 仅为建议级，必须显式安装）
 
 # 网络
 openssh-server
+
+# 安装工具
+squashfs-tools       # unsquashfs：install.sh 安装时解压 squashfs
 
 # --- 可选扩展（取消行首 # 即启用） ---
 # 文档与调试
