@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Debian-from-Packages Plan (LFS-style)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.55; color: #1a1a1a; }
+  h1, h2, h3 { color: #0b3d66; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: 0.4rem 0.7rem; text-align: left; }
+  th { background: #eef3f8; }
+  code { background: #f2f2f2; padding: 0.1rem 0.35rem; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.9em; }
+  pre { background: #1e1e1e; color: #d4d4d4; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+  pre code { background: none; color: inherit; padding: 0; }
+  blockquote { border-left: 4px solid #0b3d66; margin-left: 0; padding-left: 1rem; color: #444; }
+  hr { border: none; border-top: 1px solid #ddd; }
+</style>
+</head>
+<body>
+<h1>Plan: Build a Linux System with Debian Packages, Following LFS Methodology</h1>
+<p><strong>Goal:</strong> Build a minimal, self-owned Linux system on this machine using Debian binary packages (<code>.deb</code> via <code>apt</code>/<code>dpkg</code>) instead of compiling everything from source, while keeping the <em>discipline</em> of Linux From Scratch (LFS): an isolated, minimal, fully-understood base; a clean host/target separation; a chroot-based build; and a documented, reproducible process.</p>
+<p><strong>Working assumptions (adjust if needed):</strong></p>
+<ul>
+<li>Host is Debian/Ubuntu (packages already available).</li>
+<li>Target is a minimal server-ish base; desktop packages are additive later.</li>
+<li>First build in a VM or a loop-mounted disk image; bare metal only once the process is proven.</li>
+</ul>
+<hr />
+<h2>0. What changes vs. real LFS (read this first)</h2>
+<table>
+<thead>
+<tr>
+<th>LFS concept</th>
+<th>Debian-package equivalent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Build toolchain from source (binutils, gcc, glibc) in chroot</td>
+<td>Skip it — <code>debootstrap</code> installs a prebuilt, signed toolchain from packages. This is the one big substitution.</td>
+</tr>
+<tr>
+<td>Verify downloads (md5/sha256 + signatures)</td>
+<td><code>apt</code> verifies package hashes + repo signing keys automatically; keep repo keys pinned.</td>
+</tr>
+<tr>
+<td><code>/tools</code> partition + one-shot toolchain tests</td>
+<td>Not needed; keep LFS's <em>spirit</em> with sanity tests inside the chroot instead.</td>
+</tr>
+<tr>
+<td>Manual SysV bootscripts</td>
+<td>Debian <code>systemd</code> units (default) or SysV scripts if you want the LFS-style manual init.</td>
+</tr>
+<tr>
+<td>Compile custom kernel</td>
+<td>Either install <code>linux-image-*</code> package (fast) or still build your own kernel from source (LFS-faithful).</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Core idea:</strong> LFS teaches you <em>every file in the system</em>. With Debian packages you trade source-level control for package-level control: you still decide exactly which packages enter the system, in which order, and you verify them — you just don't compile them.</p>
+<hr />
+<h2>Phase 1 — Host preparation (LFS ch. 1–5 analog)</h2>
+<ol>
+<li><strong>Host requirements check:</strong> Debian-based host, ~2 GB free RAM for the chroot work, ~10 GB target disk (can be a file), working <code>apt</code>, root access.</li>
+<li><strong>Create a non-root build user</strong> (LFS practice — never build as root on the host):<pre><code class="language-bash">sudo adduser lfs
+sudo usermod -aG sudo lfs   # or use root for the few mount/chroot steps
+</code></pre>
+</li>
+<li><strong>Set environment</strong> (LFS-style):<pre><code class="language-bash">export LFS=/mnt/lfs          # or wherever the target root lives
+export LC_ALL=POSIX
+umask 022
+</code></pre>
+</li>
+<li><strong>Choose the target medium</strong> (decision point):
+<ul>
+<li><strong>Recommended for first build:</strong> a VM (QEMU/VirtualBox) or a loop image:<pre><code class="language-bash">truncate -s 20G $LFS.img
+sudo losetup -f --show $LFS.img
+sudo mkfs.ext4 /dev/loop0
+sudo mount /dev/loop0 $LFS
+</code></pre>
+</li>
+<li>Or a real spare disk partitioned: <code>/boot</code>, <code>/</code>, <code>swap</code> (LFS ch. 2 layout).</li>
+</ul>
+</li>
+<li><strong>Create mountpoints</strong> inside <code>$LFS</code>: <code>/dev</code>, <code>/proc</code>, <code>/sys</code>, <code>/run</code>, <code>/boot</code>, plus standard dirs (<code>bin</code>, <code>sbin</code>, <code>usr</code>, <code>var</code>, <code>tmp</code>, <code>etc</code> — debootstrap creates most).</li>
+</ol>
+<hr />
+<h2>Phase 2 — Bootstrap the base system (LFS ch. 6–7 analog: &quot;the toolchain&quot;)</h2>
+<p>This replaces LFS's entire source toolchain build with one command that downloads and verifies signed base packages:</p>
+<pre><code class="language-bash">sudo debootstrap --arch=amd64 bookworm $LFS http://deb.debian.org/debian
+</code></pre>
+<ul>
+<li>Use <code>mmdebstrap</code> instead if you prefer apt inside the bootstrap (faster, more suites).</li>
+<li>Result: a minimal, bootable-ish root containing <code>dpkg</code>, <code>dash</code>, <code>coreutils</code>, <code>grep</code>, <code>sed</code>, <code>tar</code>, <code>gcc</code>/<code>libstdc++</code>, <code>libc</code>, <code>util-linux</code>, <code>login</code>, <code>init</code> bits, etc. <strong>Nothing else</strong> — that is the LFS minimalism you keep.</li>
+<li>Pin the Debian suite (bookworm/trixie) in your build log so the build is reproducible.</li>
+<li><strong>Keep the LFS &quot;verify&quot; habit:</strong> after bootstrap, enter the chroot and run sanity checks:<pre><code class="language-bash">sudo chroot $LFS /bin/sh -c 'ldd --version; gcc --version; echo &quot;int main(){return 0;}&quot; &gt; /tmp/t.c &amp;&amp; gcc /tmp/t.c -o /tmp/t &amp;&amp; /tmp/t &amp;&amp; echo SANITY-OK'
+</code></pre>
+</li>
+</ul>
+<hr />
+<h2>Phase 3 — Chroot and configure the target system (LFS ch. 8 analog)</h2>
+<pre><code class="language-bash">sudo mount --bind /dev  $LFS/dev
+sudo mount --bind /proc $LFS/proc
+sudo mount --bind /sys  $LFS/sys
+sudo mount --bind /run  $LFS/run
+sudo cp /etc/resolv.conf $LFS/etc/resolv.conf
+sudo chroot $LFS /bin/bash
+</code></pre>
+<p>Inside the chroot, mirror LFS ch. 8's &quot;Adjusting the Toolchain / Creating Files&quot; checklist, but via packages/config:</p>
+<ol>
+<li><strong>Package manager inside the target:</strong> configure <code>/etc/apt/sources.list</code> (only the suites you want) and <code>apt update</code>.</li>
+<li><strong>Identity &amp; network:</strong> hostname, <code>/etc/hosts</code>, static or DHCP config.</li>
+<li><strong>Locales &amp; timezone:</strong> <code>dpkg-reconfigure locales</code>, <code>ln -sf /usr/share/zoneinfo/... /etc/localtime</code> (LFS: <code>tzdata</code> package does this).</li>
+<li><strong>Filesystem table:</strong> write <code>/etc/fstab</code> for your real disk layout (LFS ch. 2 revisited).</li>
+<li><strong>Users:</strong> set root password, create your user (<code>adduser</code>).</li>
+<li><strong>Init system decision (decision point):</strong>
+<ul>
+<li>systemd (Debian default): install <code>systemd</code>, <code>systemd-sysv</code>, enable <code>sshd</code> etc. — pragmatic.</li>
+<li>SysV (LFS-faithful): keep <code>sysvinit-core</code> from the bootstrap set and hand-write your bootscripts like LFS ch. 10–11. Educational, more work.</li>
+</ul>
+</li>
+<li><strong>Essential packages</strong> (LFS &quot;Essential&quot; list, package versions): <code>initramfs-tools</code> or <code>dracut</code>, <code>kmod</code>, <code>grub</code>, <code>linux-image-amd64</code> (see Phase 4), <code>openssh-server</code>, <code>man</code>, <code>man-db</code>, <code>vim</code>/<code>nano</code>, <code>rsync</code>, <code>less</code>, <code>sudo</code>.</li>
+</ol>
+<hr />
+<h2>Phase 4 — Kernel &amp; bootloader (LFS ch. 9–10 analog)</h2>
+<p><strong>Option A — Debian kernel package (recommended first time):</strong></p>
+<pre><code class="language-bash">apt install linux-image-amd64 linux-headers-amd64
+</code></pre>
+<p>Still a real kernel you chose, configured via Debian's sane defaults; you can always recompile later.</p>
+<p><strong>Option B — LFS-faithful custom kernel (do this once you own the system):</strong></p>
+<ul>
+<li>Fetch kernel source, configure like LFS ch. 9 (make menuconfig: drivers for <em>your</em> disk/ NIC, ext4, etc.).</li>
+<li>Build, install modules (<code>make modules_install</code>), copy <code>bzImage</code> to <code>/boot</code>, then install GRUB manually per LFS ch. 10 (<code>grub-install</code>, write <code>grub.cfg</code> by hand or via <code>update-grub</code>).</li>
+</ul>
+<p><strong>Bootloader:</strong> install <code>grub-pc</code> (or <code>grub-efi-amd64</code> for UEFI), install to the target disk, generate config, <strong>do not reboot into the host's bootloader</strong>.</p>
+<hr />
+<h2>Script layout (numbered sequence + main.sh orchestrator)</h2>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>Phase</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>main.sh</code></td>
+<td>—</td>
+<td>Entry point: exports shared config, runs steps in order; skips already-OK steps (resume), <code>--keep-going</code> continues past failures, <code>--force</code> re-runs all, or a single step (<code>sudo bash main.sh 0500</code>)</td>
+</tr>
+<tr>
+<td><code>0100-prepare-host.sh</code></td>
+<td>1</td>
+<td>Tool checks, build user, <code>$LFS</code>/<code>output</code> dirs</td>
+</tr>
+<tr>
+<td><code>0200-debootstrap.sh</code></td>
+<td>2</td>
+<td><code>debootstrap</code> minimal base (idempotent skip if <code>$LFS</code> populated)</td>
+</tr>
+<tr>
+<td><code>0300-chroot-config.sh</code></td>
+<td>3</td>
+<td>Bind mounts, <code>root-setup.sh</code> written + run in chroot</td>
+</tr>
+<tr>
+<td><code>0400-sanity-check.sh</code></td>
+<td>4</td>
+<td>Hello-world compile/run inside the target</td>
+</tr>
+<tr>
+<td><code>0500-pack-iso.sh</code></td>
+<td>5</td>
+<td><code>mksquashfs</code> (xz) → ISO staging → <code>grub-mkrescue</code></td>
+</tr>
+<tr>
+<td><code>0600-manifest.sh</code></td>
+<td>6</td>
+<td><code>dpkg-query</code> manifest, unmount</td>
+</tr>
+<tr>
+<td><code>install.sh</code></td>
+<td>runtime</td>
+<td>Ships inside the ISO; installs the system to disk from the live session</td>
+</tr>
+<tr>
+<td><code>mirrors.txt</code></td>
+<td>data</td>
+<td>List of mainland-China Debian mirrors (Aliyun, Tencent, Huawei, 163, universities…)</td>
+</tr>
+<tr>
+<td><code>0700-test-mirrors.sh</code></td>
+<td>utility</td>
+<td>Speed-tests <code>mirrors.txt</code>, writes the fastest to <code>output/fastest-mirror.txt</code></td>
+</tr>
+</tbody>
+</table>
+<p>Numbering uses a <strong>100 interval</strong> so new scripts can be slotted in between (e.g. <code>0250-foo.sh</code> runs after <code>0200</code> and before <code>0300</code>; just add it to <code>main.sh</code>'s <code>STEPS</code> array in the right position).</p>
+<p><strong>Logging &amp; resume:</strong> each step's output is captured to <code>output/logs/&lt;step&gt;.log</code>, and <code>output/logs/status.tsv</code> records OK/FAIL per step. <code>main.sh</code> skips steps already OK (resume without redoing), stops on the first failure unless <code>--keep-going</code>, and <code>--force</code> re-runs everything. Each step script is re-runnable — idempotent guards (mountpoint checks, user-exists checks, debootstrap marker) plus a per-step self-check, so retrying a failed step is safe.</p>
+<p><strong>Mirror workflow</strong> (run before building — downloads dominate build time):</p>
+<pre><code class="language-bash">bash 0700-test-mirrors.sh        # tests Packages.gz download speed, parallel
+MIRROR=&quot;$(cat output/fastest-mirror.txt)&quot; sudo bash main.sh
+</code></pre>
+<p><code>main.sh</code> defaults to <code>deb.debian.org</code>; set <code>MIRROR</code> (or edit its default) to the tested winner. <code>SUITE</code>/<code>ARCH</code> of the test file must match the build.</p>
+<hr />
+<h2>Phase 5 — Package as installable ISO (squashfs-compressed)</h2>
+<ol>
+<li><strong>Compress the chroot</strong> with <code>mksquashfs</code> (xz), excluding pseudo filesystems:<pre><code class="language-bash">mksquashfs $LFS live/filesystem.squashfs -comp xz -e dev -e proc -e sys -e run
+</code></pre>
+</li>
+<li><strong>Stage the ISO tree</strong>: <code>live/vmlinuz</code>, <code>live/initrd.img</code>, <code>live/filesystem.squashfs</code>, <code>boot/grub/grub.cfg</code> (live menu), plus an <code>install.sh</code> for the live session.</li>
+<li><strong>Build the ISO</strong>: <code>grub-mkrescue</code> (isohybrid — boots from CD, USB, or disk).</li>
+<li><strong>First boot test</strong>: run the ISO in QEMU; the live session boots the squashfs as rootfs.</li>
+<li><strong>Install to disk</strong> from the live session: <code>sh /cdrom/install.sh</code> — partitions, formats, unsquashfs, GRUB, fstab (see <code>install.sh</code>).</li>
+<li><strong>Snapshot / manifest</strong> as the golden build.</li>
+</ol>
+<hr />
+<h2>Phase 6 — Documentation, manifest, hardening (LFS ch. 11 + &quot;Package Management&quot; analog)</h2>
+<ul>
+<li><strong>Manifest:</strong> <code>dpkg -l</code> inside the target → save as <code>installed-packages.txt</code>. LFS philosophy: <em>you know every piece of your system</em> — the manifest is your LFS book substitute.</li>
+<li><strong>Reproducibility:</strong> script Phases 1–3 into a single <code>build.sh</code>; log suite versions; rebuild in a fresh VM to prove it works.</li>
+<li><strong>Cleanup:</strong> remove <code>debootstrap</code> leftovers, <code>apt clean</code>, drop build-only packages.</li>
+<li><strong>Security posture:</strong> apt signature checking stays on; document how you'd update (<code>apt update &amp;&amp; apt upgrade</code>) — the packages are signed, so this is your LFS &quot;verify integrity&quot; guarantee.</li>
+<li><strong>Extend deliberately:</strong> add packages one category at a time (web server, container runtime, desktop…), keeping the system understandable.</li>
+</ul>
+<hr />
+<h2>Risks &amp; notes</h2>
+<ul>
+<li><code>debootstrap</code> <em>is</em> essentially Debian's answer to LFS — you're following an established path, which is good.</li>
+<li>Don't mix suites inside the target (bookworm base + trixie packages = breakage). Keep one suite until you deliberately upgrade.</li>
+<li>If building bare metal, <strong>do not</strong> install GRUB onto the host disk by accident — triple-check the target device.</li>
+<li>First build in a VM; snapshot before each risky step.</li>
+<li><code>chroot</code> needs bind mounts for <code>/dev</code>, <code>/proc</code>, <code>/sys</code>, <code>/run</code> or things like <code>apt</code>/<code>grub-install</code> misbehave.</li>
+</ul>
+<hr />
+<h2>Decision points (tell me your answers and I'll tailor the plan)</h2>
+<ol>
+<li><strong>Medium:</strong> VM image vs. real partition(s) vs. bare-metal spare disk?</li>
+<li><strong>Init:</strong> systemd (pragmatic) or SysV scripts (LFS-faithful)?</li>
+<li><strong>Kernel:</strong> Debian package first, or custom-built from day one?</li>
+<li><strong>Base suite:</strong> Debian stable (bookworm/trixie)? Anything else (Ubuntu base, etc.)?</li>
+<li><strong>Goal:</strong> server, desktop, or learning/kits?</li>
+</ol>
+
+</body>
+</html>
