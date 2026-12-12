@@ -32,6 +32,7 @@ STEPS=(
   0200-debootstrap
   0300-chroot-config
   0400-sanity-check
+  0450-install-chrome
   0500-pack-iso
   0600-manifest
 )

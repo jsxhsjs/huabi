@@ -118,6 +118,7 @@ Still a real kernel you chose, configured via Debian's sane defaults; you can al
 | `0200-debootstrap.sh` | 2 | `debootstrap` minimal base (idempotent skip if `$LFS` populated) |
 | `0300-chroot-config.sh` | 3 | Bind mounts, `root-setup.sh` written + run in chroot |
 | `0400-sanity-check.sh` | 4 | Hello-world compile/run inside the target |
+| `0450-install-chrome.sh` | 4.5 | Installs Google Chrome from China mirrors (TUNA/debiancn pool → wget + dpkg; `dl.google.com` unreachable in mainland) |
 | `0500-pack-iso.sh` | 5 | `mksquashfs` (xz) → ISO staging → `grub-mkrescue` |
 | `0600-manifest.sh` | 6 | `dpkg-query` manifest, unmount |
 | `install.sh` | runtime | Ships inside the ISO; installs the system to disk from the live session |
@@ -139,7 +140,7 @@ MIRROR="$(cat output/fastest-mirror.txt)" sudo bash main.sh
 
 `main.sh` defaults to `deb.debian.org`; set `MIRROR` (or edit its default) to the tested winner. `SUITE`/`ARCH` of the test file must match the build.
 
-**Package scope:** the list follows LFS + BLFS. `packages.txt` includes the full LFS Essential set (binutils, gcc, make, bison, gawk, texinfo, … — everything from the LFS book's essential list in package form), plus BLFS desktop groups: **GNOME** and **LibreOffice** (with recommends, via the `(recommends)` group marker), and an optional **Chrome** group (not in Debian — needs Google's repo; in mainland China `dl.google.com` is usually unreachable, so the commented instructions offer `chromium` from Debian repos as fallback).
+**Package scope:** the list follows LFS + BLFS. `packages.txt` includes the full LFS Essential set (binutils, gcc, make, bison, gawk, texinfo, … — everything from the LFS book's essential list in package form), plus BLFS desktop groups: **GNOME** and **LibreOffice** (with recommends, via the `(recommends)` group marker), and an optional **Chrome** install — since Chrome is not in Debian and `dl.google.com` is unreachable from mainland China, `0450-install-chrome.sh` downloads the official deb from a China mirror pool (TUNA's Armbian pool, debiancn as fallback) and installs it with `dpkg` inside the chroot; `chromium` (Debian repo) is the commented fallback.
 
 **Size & RAM implications of the BLFS scope:**
 - Installed size grows to roughly 2.5–3.5 GB (GNOME ≈ 1.5 GB, LibreOffice ≈ 0.5 GB, plus deps) → squashfs (xz) ≈ 1.3–1.8 GB → ISO ≈ 1.5–2 GB.

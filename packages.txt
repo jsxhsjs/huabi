@@ -58,13 +58,11 @@ gnome
 libreoffice
 
 # --- 可选扩展（取消行首 # 即启用） ---
-# Chrome（不在 Debian 源，来自 Google 官方源）
-# 启用前先在 chroot 里配置 Google 源（大陆网络 dl.google.com 通常不可达，
-# 不可达时请改用 chromium —— Debian 源自带，命令同为 chromium）：
-#   curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor > /usr/share/keyrings/google-chrome.gpg
-#   echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
-#   apt-get update
-# google-chrome-stable
+# Chrome（不在 Debian 源；由 0450-install-chrome.sh 从国内镜像安装：
+#   清华 TUNA / Debian 中文社区仓库直接下载官方 deb，无需 dl.google.com）
+# 非 amd64 或想跳过：CHROME=0 sudo bash main.sh
+# chromium（Debian 源自带，Chrome 的开源替代，apt 直接可装）：
+# chromium
 # 文档与调试
 # curl
 # wget
