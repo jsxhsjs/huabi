@@ -122,7 +122,7 @@ Still a real kernel you chose, configured via Debian's sane defaults; you can al
 | `0600-manifest.sh` | 6 | `dpkg-query` manifest, unmount |
 | `install.sh` | runtime | Ships inside the ISO; installs the system to disk from the live session |
 | `mirrors.txt` | data | List of mainland-China Debian mirrors (Aliyun, Tencent, Huawei, 163, universities…) |
-| `packages.txt` | data | Categorized package list (`# 分组名` groups; `$ARCH` auto-expanded; deps audited against bookworm package pages) |
+| `packages.txt` | data | LFS Essential + BLFS desktop package list (`# 分组名` groups; `(recommends)` marker for full desktop installs; `$ARCH` auto-expanded) |
 | `pkg-install.sh` | runtime | Ships into the chroot; installs `packages.txt` group by group |
 | `0700-test-mirrors.sh` | utility | Speed-tests `mirrors.txt`, writes the fastest to `output/fastest-mirror.txt` |
 
@@ -138,6 +138,13 @@ MIRROR="$(cat output/fastest-mirror.txt)" sudo bash main.sh
 ```
 
 `main.sh` defaults to `deb.debian.org`; set `MIRROR` (or edit its default) to the tested winner. `SUITE`/`ARCH` of the test file must match the build.
+
+**Package scope:** the list follows LFS + BLFS. `packages.txt` includes the full LFS Essential set (binutils, gcc, make, bison, gawk, texinfo, … — everything from the LFS book's essential list in package form), plus BLFS desktop groups: **GNOME** and **LibreOffice** (with recommends, via the `(recommends)` group marker), and an optional **Chrome** group (not in Debian — needs Google's repo; in mainland China `dl.google.com` is usually unreachable, so the commented instructions offer `chromium` from Debian repos as fallback).
+
+**Size & RAM implications of the BLFS scope:**
+- Installed size grows to roughly 2.5–3.5 GB (GNOME ≈ 1.5 GB, LibreOffice ≈ 0.5 GB, plus deps) → squashfs (xz) ≈ 1.3–1.8 GB → ISO ≈ 1.5–2 GB.
+- Live boot needs RAM for the squashfs + tmpfs overlay: use `-m 4096` or more in QEMU (`-m 2048` will struggle). Installing straight to disk from the live session avoids the RAM peak.
+- Build time: several more minutes of downloads + dpkg unpacking; the mksquashfs xz pass takes longer on the bigger tree.
 
 ---
 

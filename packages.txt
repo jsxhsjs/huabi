@@ -1,14 +1,39 @@
 # Debian-LFS 分类包清单（0300-chroot-config.sh 按分组安装）
 # 格式：# 分组名 开头的行定义新分组；分组内每行一个包名
+# 分组名带 "(recommends)" 标记的组会安装推荐依赖（桌面组推荐装全）
 # $ARCH 会在安装时自动展开（amd64 / arm64 …）
 # 依赖已按 Debian bookworm 官方包页面审计（2026-12）
+
+# LFS 基础（LFS 书 Essential 清单的包版；glibc/kernel 等已由 minbase 提供）
+binutils
+bison
+bzip2
+coreutils
+diffutils
+file
+findutils
+gawk
+gcc
+gettext
+grep
+gzip
+m4
+make
+patch
+perl
+sed
+tar
+texinfo
+util-linux
+vim
+xz-utils
+zlib1g
 
 # 基础工具
 man
 man-db
 less
 sudo
-vim
 rsync
 adduser
 
@@ -17,17 +42,29 @@ linux-image-$ARCH
 initramfs-tools
 kmod
 live-boot
-grub-common          # 提供 grub-mkrescue / grub-install / grub-mkconfig（Debian 无独立 grub-mkrescue 包）
-grub-pc              # grub-install --target=i386-pc 所需模块库（依赖 grub-pc-bin）
+grub-common          # 提供 grub-mkrescue / grub-install / grub-mkconfig
+grub-pc              # grub-install --target=i386-pc 所需模块库
 xorriso              # grub-mkrescue 引擎（grub-common 仅为建议级，必须显式安装）
 
 # 网络
 openssh-server
 
-# 安装工具
+# 安装工具（install.sh 在 live 会话里用）
 squashfs-tools       # unsquashfs：install.sh 安装时解压 squashfs
 
+# BLFS 桌面（recommends）：GNOME + LibreOffice 及全部依赖
+# 注意：体积较大（安装后约 2GB+），构建/引导时间明显增加
+gnome
+libreoffice
+
 # --- 可选扩展（取消行首 # 即启用） ---
+# Chrome（不在 Debian 源，来自 Google 官方源）
+# 启用前先在 chroot 里配置 Google 源（大陆网络 dl.google.com 通常不可达，
+# 不可达时请改用 chromium —— Debian 源自带，命令同为 chromium）：
+#   curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor > /usr/share/keyrings/google-chrome.gpg
+#   echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
+#   apt-get update
+# google-chrome-stable
 # 文档与调试
 # curl
 # wget
