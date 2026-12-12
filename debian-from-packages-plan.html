@@ -190,6 +190,16 @@ sudo chroot $LFS /bin/bash
 <td>List of mainland-China Debian mirrors (Aliyun, Tencent, Huawei, 163, universities…)</td>
 </tr>
 <tr>
+<td><code>packages.txt</code></td>
+<td>data</td>
+<td>Categorized package list (<code># 分组名</code> groups; <code>$ARCH</code> auto-expanded)</td>
+</tr>
+<tr>
+<td><code>pkg-install.sh</code></td>
+<td>runtime</td>
+<td>Ships into the chroot; installs <code>packages.txt</code> group by group</td>
+</tr>
+<tr>
 <td><code>0700-test-mirrors.sh</code></td>
 <td>utility</td>
 <td>Speed-tests <code>mirrors.txt</code>, writes the fastest to <code>output/fastest-mirror.txt</code></td>

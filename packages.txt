@@ -1,0 +1,30 @@
+# Debian-LFS 分类包清单（0300-chroot-config.sh 按分组安装）
+# 格式：# 分组名 开头的行定义新分组；分组内每行一个包名
+# $ARCH 会在安装时自动展开（amd64 / arm64 …）
+
+# 基础工具
+man
+man-db
+less
+sudo
+vim
+rsync
+
+# 内核与引导
+linux-image-$ARCH
+initramfs-tools
+kmod
+live-boot
+grub-mkrescue
+
+# 网络
+openssh-server
+
+# --- 可选扩展（取消行首 # 即启用） ---
+# 文档与调试
+# curl
+# wget
+# dnsutils
+# net-tools
+# 容器
+# docker.io

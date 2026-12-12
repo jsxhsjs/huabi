@@ -8,6 +8,7 @@
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "需要 root：sudo bash $0"; exit 1; }
 [ -f "${LFS}/bin/bash" ] || { echo "请先执行 0200-debootstrap"; exit 1; }
+HERE="${HERE:-$(cd "$(dirname "$0")" && pwd)}"
 
 # bind 挂载（幂等：已挂载则跳过）
 mountpoint -q "${LFS}/dev"  || mount --bind /dev  "${LFS}/dev"
@@ -15,6 +16,10 @@ mountpoint -q "${LFS}/proc" || mount --bind /proc "${LFS}/proc"
 mountpoint -q "${LFS}/sys"  || mount --bind /sys  "${LFS}/sys"
 mountpoint -q "${LFS}/run"  || mount --bind /run  "${LFS}/run"
 cp /etc/resolv.conf "${LFS}/etc/resolv.conf"
+
+# 分类包清单：展开 $ARCH 后拷入 chroot（解析器 pkg-install.sh 一并拷入）
+sed "s/\\\$ARCH/${ARCH}/g" "${HERE}/packages.txt" > "${LFS}/packages.txt"
+cp "${HERE}/pkg-install.sh" "${LFS}/pkg-install.sh"
 
 cat > "${LFS}/root-setup.sh" <<EOF
 set -e
@@ -41,19 +46,11 @@ echo "!!! 临时 root 密码: $ROOTPW （安装到硬盘后请立即修改）"
 getent passwd $USER_NAME >/dev/null || adduser --disabled-password --gecos "" $USER_NAME
 usermod -aG sudo $USER_NAME
 
-# --- 核心包（LFS 'Essential' 清单的包版） ---
-apt-get install -y --no-install-recommends \\
-  man man-db less sudo vim rsync openssh-server kmod initramfs-tools adduser
+# --- 分类安装（清单: /packages.txt，解析器: /pkg-install.sh） ---
+bash /pkg-install.sh /packages.txt
 
-# --- 内核（包版；custom 请按 LFS ch.9 手工编译） ---
-apt-get install -y --no-install-recommends linux-image-$ARCH
-
-# --- live-boot：让 ISO 能以内存中的 squashfs 根启动 ---
-apt-get install -y --no-install-recommends live-boot
+# --- live 根启动支持：重建 initramfs（含 live-boot 钩子） ---
 update-initramfs -u -k all
-
-# --- 打包 ISO 所需的引导工具 ---
-apt-get install -y --no-install-recommends grub-mkrescue
 
 # --- 引导说明：ISO 引导由 0500 的 grub-mkrescue 生成；
 #     硬盘 GRUB 由 install.sh 安装时写入目标盘（勿在宿主机上 grub-install！） ---
